@@ -1,0 +1,55 @@
+name: Verify openless-core (fork-only, not part of PR)
+
+on:
+  push:
+    branches: [ci/verify-gemini-transcribe-1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: false
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: clippy, rustfmt
+          cache-key: verify-core-windows
+          workspaces: openless-all/app -> target
+          profile: check
+      - name: rustfmt on changed Rust files (upstream is not fmt-clean; review log manually)
+        continue-on-error: true
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/Open-Less/openless.git beta
+          base=$(git merge-base FETCH_HEAD HEAD)
+          files=$(git diff --name-only "$base" HEAD -- '*.rs')
+          echo "$files"
+          rustfmt --edition 2021 --check $files
+      - name: openless-core unit tests
+        run: cargo test --manifest-path openless-all/app/Cargo.toml -p openless-core --lib --locked
+      - name: Gemini Live integration test
+        run: cargo test --manifest-path openless-all/app/Cargo.toml -p openless-core --test gemini_live_dictation --locked
+      - name: Provider descriptor export matches committed JSON
+        shell: bash
+        run: |
+          cargo run --manifest-path openless-all/app/Cargo.toml -p openless-core --example export_provider_descriptors --locked
+          git diff --ignore-cr-at-eol --exit-code -- openless-all/app/src/lib/ipc/
+      - name: clippy openless-core
+        run: cargo clippy --manifest-path openless-all/app/Cargo.toml -p openless-core --all-targets --locked -- -D warnings
+
+  windows-package:
+    name: Windows package (fast)
+    if: ${{ !contains(github.event.head_commit.message, '[core-only]') }}
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: windows
+      mode: fast
+      smoke: false
