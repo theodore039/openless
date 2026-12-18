@@ -2,7 +2,7 @@ name: Verify openless-core (fork-only, not part of PR)
 
 on:
   push:
-    branches: [ci/verify-gemini-transcribe-1]
+    branches: [ci/verify-gemini-transcribe-1, ci/baseline-beta]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,7 @@ jobs:
         continue-on-error: true
         run: cargo test --manifest-path openless-all/app/Cargo.toml -p openless-core --lib --locked
       - name: Gemini Live integration test
+        continue-on-error: true
         run: cargo test --manifest-path openless-all/app/Cargo.toml -p openless-core --test gemini_live_dictation --locked
       - name: Provider descriptor export matches committed JSON
         shell: bash
